@@ -1,5 +1,5 @@
 #define AppName "ValoTools"
-#define AppVersion "1.2.6"
+#define AppVersion "1.2.7"
 #define AppExe "ValoTools.exe"
 
 [Setup]

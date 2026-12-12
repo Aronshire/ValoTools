@@ -1,6 +1,6 @@
 # ValoTools Privacy Policy
 
-Last updated: 22 November 2026
+Last updated: 13 December 2026
 
 ValoTools is a local Windows application. It has no developer-operated server, account system, advertising, or analytics. It does not send Riot credentials, Riot ID, match data, or logs to the ValoTools maintainer.
 
@@ -15,9 +15,9 @@ ValoTools is a local Windows application. It has no developer-operated server, a
 
 ## Network connections
 
-- `valorant-api.com` supplies the public agent and map catalogs. Agent artwork is loaded from the image URLs supplied by that API. No Riot token is sent with these requests.
+- `valorant-api.com` supplies the public agent, map, weapon-skin, and gun-buddy catalogs. Public artwork is loaded from the image URLs supplied by that API. No Riot token is sent with these requests.
 - The local Riot Client's chat endpoints provide the conversation list, participant names, and the message history for the conversation you select. Message text stays in ValoTools memory and is not uploaded.
-- Riot Games' VALORANT game service receives authenticated pregame and live-match requests when Discord Rich Presence is enabled. Agent locking is requested only after the user starts monitoring.
+- Riot Games' VALORANT game service receives authenticated pregame and live-match requests when Discord Rich Presence is enabled or when the **Oyuncu Skinleri** page is open (to read current-match player names and equipped weapon loadouts). Agent locking is requested only after the user starts monitoring.
 - Discord Rich Presence uses Discord's local IPC connection; ValoTools does not make a separate network request to Discord. Discord's desktop client handles its own network connection and receives only the Rich Presence fields described above.
 - `api.github.com` is queried for new ValoTools releases when the installed app starts, every 30 minutes while it runs, or when the user presses the update button. If a newer release is available, its installer is downloaded from GitHub. No Riot token or Riot ID is sent to GitHub.
 

@@ -440,15 +440,24 @@ public sealed class RiotClient : IDisposable
                     var weaponId = item.Value.TryGetProperty("ID", out var idValue) ? idValue.GetString() : item.Name;
                     if (string.IsNullOrWhiteSpace(weaponId)) continue;
                     string? skinId = null;
+                    string? skinLevelId = null;
+                    string? baseSkinId = null;
+                    string? buddyLevelId = null;
                     string? buddyId = null;
                     if (item.Value.TryGetProperty("Sockets", out var sockets))
                     {
-                        skinId = GetSocketItemId(sockets, "3ad1b2b2-acdb-4524-852f-954a76ddae0a")
-                            ?? GetSocketItemId(sockets, "e7c63390-eda7-46e0-bb7a-a6abdacd2433");
-                        buddyId = GetSocketItemId(sockets, "77258665-71d1-4623-bc72-44db9bd5b3b3")
-                            ?? GetSocketItemId(sockets, "dd3bf334-87f3-40bd-b043-682a57a8dc3a");
+                        skinId = GetSocketItemId(sockets, "3ad1b2b2-acdb-4524-852f-954a76ddae0a");
+                        skinLevelId = GetSocketItemId(sockets, "e7c63390-eda7-46e0-bb7a-a6abdacd2433");
+                        baseSkinId = GetSocketItemId(sockets, "bcef87d6-209b-46c6-8b19-fbe40bd95abc");
+                        buddyLevelId = GetSocketItemId(sockets, "77258665-71d1-4623-bc72-44db9bd5b3b3");
+                        buddyId = GetSocketItemId(sockets, "dd3bf334-87f3-40bd-b043-682a57a8dc3a");
                     }
-                    weapons.Add(new LiveWeaponItem(weaponId, skinId, buddyId));
+                    weapons.Add(new LiveWeaponItem(
+                        weaponId,
+                        skinId ?? skinLevelId ?? baseSkinId,
+                        buddyId ?? buddyLevelId,
+                        skinLevelId ?? baseSkinId,
+                        buddyLevelId));
                 }
             }
             result.Add(new LivePlayerLoadout(subject, team, agent, weapons));
@@ -691,12 +700,35 @@ public sealed class RiotClient : IDisposable
     public void Dispose() { _local.Dispose(); _remote.Dispose(); }
 }
 
-public sealed record LivePlayerLoadout(string PlayerId, string Team, string AgentId, List<LiveWeaponItem> Weapons)
+public sealed record LivePlayerLoadout(string PlayerId, string Team, string AgentId, List<LiveWeaponItem> Weapons) : System.ComponentModel.INotifyPropertyChanged
 {
+    private bool _isSelected;
+
     public string GameName { get; init; } = "";
     public string TagLine { get; init; } = "";
     public string AgentName { get; init; } = "";
+    public string? AgentIconUrl { get; init; }
+    public bool IsBlueTeam => !Team.Equals("Red", StringComparison.OrdinalIgnoreCase);
     public string DisplayName => string.IsNullOrWhiteSpace(GameName)
         ? AgentName : string.IsNullOrWhiteSpace(TagLine) ? GameName : $"{GameName}#{TagLine}";
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected == value) return;
+            _isSelected = value;
+            PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(IsSelected)));
+        }
+    }
+
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
 }
-public sealed record LiveWeaponItem(string WeaponId, string? SkinId, string? BuddyId);
+
+public sealed record LiveWeaponItem(
+    string WeaponId,
+    string? SkinId,
+    string? BuddyId,
+    string? FallbackSkinId = null,
+    string? FallbackBuddyId = null);

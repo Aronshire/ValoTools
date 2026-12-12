@@ -496,89 +496,393 @@
         </Grid>
         </Border>
         <Border x:Name="LoadoutsPage" Grid.Column="1" Margin="0,10,10,10" Background="#040507" BorderBrush="#1C1D21" BorderThickness="1" CornerRadius="17" ClipToBounds="True" Visibility="Collapsed">
+            <Border.Resources>
+                <Style x:Key="ArsenalDarkToolTip" TargetType="ToolTip">
+                    <Setter Property="OverridesDefaultStyle" Value="True"/>
+                    <Setter Property="HasDropShadow" Value="False"/>
+                    <Setter Property="Placement" Value="Top"/>
+                    <Setter Property="VerticalOffset" Value="-6"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ToolTip">
+                                <Border Background="#14161A" BorderBrush="#235E64" BorderThickness="1" CornerRadius="8" Padding="10,7">
+                                    <ContentPresenter/>
+                                </Border>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+                <Style x:Key="ArsenalSectionHeader" TargetType="TextBlock">
+                    <Setter Property="FontFamily" Value="./assets/fonts/#Barlow"/>
+                    <Setter Property="FontStretch" Value="Condensed"/>
+                    <Setter Property="FontWeight" Value="Bold"/>
+                    <Setter Property="FontSize" Value="17.5"/>
+                    <Setter Property="Foreground" Value="#F4F5F6"/>
+                    <Setter Property="HorizontalAlignment" Value="Center"/>
+                    <Setter Property="TextAlignment" Value="Center"/>
+                    <Setter Property="Margin" Value="0,0,0,5"/>
+                </Style>
+                <DataTemplate x:Key="BluePlayerTemplate">
+                    <Button Click="LivePlayer_Click" Tag="{Binding}" Cursor="Hand" FocusVisualStyle="{x:Null}" Margin="0,0,5,0" Background="Transparent" BorderThickness="0" Padding="0">
+                        <Button.ToolTip>
+                            <ToolTip Style="{StaticResource ArsenalDarkToolTip}">
+                                <StackPanel>
+                                    <TextBlock Text="BLUE TEAM" Foreground="#36B7C1" FontSize="9" FontWeight="Bold"/>
+                                    <TextBlock Text="{Binding DisplayName}" Foreground="#F4F5F6" FontSize="12" FontWeight="SemiBold" Margin="0,2,0,1"/>
+                                    <TextBlock Text="{Binding AgentName}" Foreground="#85878D" FontSize="10"/>
+                                </StackPanel>
+                            </ToolTip>
+                        </Button.ToolTip>
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="PlayerCard" CornerRadius="8" BorderThickness="1" Padding="7,5" SnapsToDevicePixels="True">
+                                    <Border.Background><SolidColorBrush Color="#17181D"/></Border.Background>
+                                    <Border.BorderBrush><SolidColorBrush Color="#292B30"/></Border.BorderBrush>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="28"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Width="26" Height="26" CornerRadius="6" Background="#142629" BorderBrush="#235E64" BorderThickness="1" ClipToBounds="True" VerticalAlignment="Center">
+                                            <Image Source="{Binding AgentIconUrl}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="7,0,2,0">
+                                            <TextBlock x:Name="PlayerNameText" Text="{Binding DisplayName}" Foreground="#F4F5F6" FontSize="10.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding AgentName}" Foreground="#85878D" FontSize="9" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="PlayerCard" Property="Background" Value="#1B2528"/>
+                                        <Setter TargetName="PlayerCard" Property="BorderBrush" Value="#3B929A"/>
+                                    </Trigger>
+                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                        <Setter TargetName="PlayerCard" Property="Background" Value="#142629"/>
+                                        <Setter TargetName="PlayerCard" Property="BorderBrush" Value="#36B7C1"/>
+                                        <Setter TargetName="PlayerNameText" Property="Foreground" Value="#FFFFFF"/>
+                                    </DataTrigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </DataTemplate>
+                <DataTemplate x:Key="RedPlayerTemplate">
+                    <Button Click="LivePlayer_Click" Tag="{Binding}" Cursor="Hand" FocusVisualStyle="{x:Null}" Margin="0,0,5,0" Background="Transparent" BorderThickness="0" Padding="0">
+                        <Button.ToolTip>
+                            <ToolTip Style="{StaticResource ArsenalDarkToolTip}">
+                                <StackPanel>
+                                    <TextBlock Text="RED TEAM" Foreground="#EB8888" FontSize="9" FontWeight="Bold"/>
+                                    <TextBlock Text="{Binding DisplayName}" Foreground="#F4F5F6" FontSize="12" FontWeight="SemiBold" Margin="0,2,0,1"/>
+                                    <TextBlock Text="{Binding AgentName}" Foreground="#85878D" FontSize="10"/>
+                                </StackPanel>
+                            </ToolTip>
+                        </Button.ToolTip>
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="PlayerCard" CornerRadius="8" BorderThickness="1" Padding="7,5" SnapsToDevicePixels="True">
+                                    <Border.Background><SolidColorBrush Color="#17181D"/></Border.Background>
+                                    <Border.BorderBrush><SolidColorBrush Color="#292B30"/></Border.BorderBrush>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="28"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Width="26" Height="26" CornerRadius="6" Background="#25191C" BorderBrush="#493034" BorderThickness="1" ClipToBounds="True" VerticalAlignment="Center">
+                                            <Image Source="{Binding AgentIconUrl}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="7,0,2,0">
+                                            <TextBlock x:Name="PlayerNameText" Text="{Binding DisplayName}" Foreground="#F4F5F6" FontSize="10.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding AgentName}" Foreground="#85878D" FontSize="9" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="PlayerCard" Property="Background" Value="#22191C"/>
+                                        <Setter TargetName="PlayerCard" Property="BorderBrush" Value="#7A424A"/>
+                                    </Trigger>
+                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                        <Setter TargetName="PlayerCard" Property="Background" Value="#281A1E"/>
+                                        <Setter TargetName="PlayerCard" Property="BorderBrush" Value="#E46B75"/>
+                                        <Setter TargetName="PlayerNameText" Property="Foreground" Value="#FFFFFF"/>
+                                    </DataTrigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </DataTemplate>
+                <DataTemplate x:Key="ArsenalWeaponTemplate">
+                    <Grid Margin="0,3.5" Cursor="Hand" Background="Transparent">
+                        <Grid.ToolTip>
+                            <ToolTip Style="{StaticResource ArsenalDarkToolTip}">
+                                <StackPanel MaxWidth="260">
+                                    <TextBlock Text="{Binding WeaponLabel}" Foreground="#36B7C1" FontSize="9" FontWeight="Bold"/>
+                                    <TextBlock Text="{Binding TooltipHeader}" Foreground="#F4F5F6" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,2"/>
+                                    <TextBlock Text="{Binding TooltipBuddyLine}" Foreground="#85878D" FontSize="10" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </ToolTip>
+                        </Grid.ToolTip>
+                        <Border x:Name="TileBorder" BorderThickness="1" CornerRadius="4" ClipToBounds="True" SnapsToDevicePixels="True">
+                            <Border.Background><SolidColorBrush Color="#17181D"/></Border.Background>
+                            <Border.BorderBrush><SolidColorBrush Color="#292B30"/></Border.BorderBrush>
+                            <Grid>
+                                <Ellipse x:Name="AmbientGlow" Width="170" Height="66" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.16" IsHitTestVisible="False">
+                                    <Ellipse.Fill>
+                                        <RadialGradientBrush>
+                                            <GradientStop Color="#28696D" Offset="0"/>
+                                            <GradientStop Color="#0017181D" Offset="1"/>
+                                        </RadialGradientBrush>
+                                    </Ellipse.Fill>
+                                </Ellipse>
+                                <Image x:Name="WeaponArt" Source="{Binding SkinImage}" Stretch="Uniform"
+                                       Margin="18,7,18,16" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       RenderOptions.BitmapScalingMode="HighQuality" RenderTransformOrigin="0.5,0.5"
+                                       IsHitTestVisible="False">
+                                    <Image.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Image.RenderTransform>
+                                </Image>
+                                <Border x:Name="SkinNamePill" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                        Margin="7,6,7,0" Padding="6,2" CornerRadius="4"
+                                        Background="#E6142629" BorderBrush="#235E64" BorderThickness="1"
+                                        Opacity="0" IsHitTestVisible="False">
+                                    <TextBlock Text="{Binding HoverSkinBadge}" Foreground="#DBFAFC" FontSize="9" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                </Border>
+                                <TextBlock x:Name="WeaponLabelText" Text="{Binding WeaponLabel}"
+                                           Foreground="#85878D" FontSize="9.5" FontWeight="SemiBold"
+                                           HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                           Margin="9,0,42,6" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/>
+                                <Image x:Name="BuddyArt" Source="{Binding BuddyImage}" Width="33" Height="33" Stretch="Uniform"
+                                       HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,7,5"
+                                       RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
+                                <Grid VerticalAlignment="Bottom" Margin="8,0,8,1.5" Height="1.5" IsHitTestVisible="False">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="26"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Rectangle x:Name="LeftBottomTick" Grid.Column="0" Opacity="0.65">
+                                        <Rectangle.Fill><SolidColorBrush Color="#383B43"/></Rectangle.Fill>
+                                    </Rectangle>
+                                    <Rectangle x:Name="RightBottomTick" Grid.Column="2" Opacity="0.65">
+                                        <Rectangle.Fill><SolidColorBrush Color="#383B43"/></Rectangle.Fill>
+                                    </Rectangle>
+                                </Grid>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding HasBuddy}" Value="False">
+                            <Setter TargetName="BuddyArt" Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsCustomSkin}" Value="False">
+                            <Setter TargetName="SkinNamePill" Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                        <EventTrigger RoutedEvent="MouseEnter">
+                            <BeginStoryboard>
+                                <Storyboard>
+                                    <ColorAnimation Storyboard.TargetName="TileBorder" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="#142629" Duration="0:0:0.16"/>
+                                    <ColorAnimation Storyboard.TargetName="TileBorder" Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)" To="#36B7C1" Duration="0:0:0.16"/>
+                                    <ColorAnimation Storyboard.TargetName="LeftBottomTick" Storyboard.TargetProperty="(Shape.Fill).(SolidColorBrush.Color)" To="#36B7C1" Duration="0:0:0.16"/>
+                                    <ColorAnimation Storyboard.TargetName="RightBottomTick" Storyboard.TargetProperty="(Shape.Fill).(SolidColorBrush.Color)" To="#36B7C1" Duration="0:0:0.16"/>
+                                    <DoubleAnimation Storyboard.TargetName="AmbientGlow" Storyboard.TargetProperty="Opacity" To="0.48" Duration="0:0:0.18"/>
+                                    <DoubleAnimation Storyboard.TargetName="SkinNamePill" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.16"/>
+                                    <DoubleAnimation Storyboard.TargetName="WeaponArt" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.045" Duration="0:0:0.18" EasingFunction="{StaticResource SmoothEase}"/>
+                                    <DoubleAnimation Storyboard.TargetName="WeaponArt" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.045" Duration="0:0:0.18" EasingFunction="{StaticResource SmoothEase}"/>
+                                </Storyboard>
+                            </BeginStoryboard>
+                        </EventTrigger>
+                        <EventTrigger RoutedEvent="MouseLeave">
+                            <BeginStoryboard>
+                                <Storyboard>
+                                    <ColorAnimation Storyboard.TargetName="TileBorder" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="#17181D" Duration="0:0:0.2"/>
+                                    <ColorAnimation Storyboard.TargetName="TileBorder" Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)" To="#292B30" Duration="0:0:0.2"/>
+                                    <ColorAnimation Storyboard.TargetName="LeftBottomTick" Storyboard.TargetProperty="(Shape.Fill).(SolidColorBrush.Color)" To="#383B43" Duration="0:0:0.2"/>
+                                    <ColorAnimation Storyboard.TargetName="RightBottomTick" Storyboard.TargetProperty="(Shape.Fill).(SolidColorBrush.Color)" To="#383B43" Duration="0:0:0.2"/>
+                                    <DoubleAnimation Storyboard.TargetName="AmbientGlow" Storyboard.TargetProperty="Opacity" To="0.16" Duration="0:0:0.22"/>
+                                    <DoubleAnimation Storyboard.TargetName="SkinNamePill" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18"/>
+                                    <DoubleAnimation Storyboard.TargetName="WeaponArt" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.22" EasingFunction="{StaticResource SmoothEase}"/>
+                                    <DoubleAnimation Storyboard.TargetName="WeaponArt" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.22" EasingFunction="{StaticResource SmoothEase}"/>
+                                </Storyboard>
+                            </BeginStoryboard>
+                        </EventTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </Border.Resources>
             <Grid>
-                <Grid.RowDefinitions><RowDefinition Height="1"/><RowDefinition Height="88"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="1"/>
+                    <RowDefinition Height="76"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
                 <Border Grid.Row="0" Background="#25262B"/>
-                <Grid Grid.Row="1" Margin="32,0">
-                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Grid Grid.Row="1" Margin="28,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="VALOTOOLS  /  OYUNCU SKİNLERİ" Foreground="{StaticResource Muted}" FontSize="10" FontWeight="SemiBold"/>
-                        <TextBlock Text="Oyuncu Skinleri" Foreground="#F4F5F6" FontFamily="./assets/fonts/#Barlow" FontStretch="Condensed" FontSize="32" FontWeight="Bold" Margin="0,3,0,0"/>
+                        <TextBlock Text="Oyuncu Skinleri" Foreground="#F4F5F6" FontFamily="./assets/fonts/#Barlow" FontStretch="Condensed" FontSize="31" FontWeight="Bold" Margin="0,2,0,0"/>
                     </StackPanel>
-                    <Border Grid.Column="1" Background="#14161A" BorderBrush="#303238" BorderThickness="1" CornerRadius="18" Padding="14,8" VerticalAlignment="Center">
+                    <Border x:Name="SelectedPlayerHeaderBadge" Grid.Column="1" Background="#142629" BorderBrush="#235E64" BorderThickness="1" CornerRadius="16" Padding="10,6" Margin="0,0,10,0" VerticalAlignment="Center" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Width="22" Height="22" CornerRadius="11" Background="#17181D" BorderBrush="#292B30" BorderThickness="1" ClipToBounds="True" Margin="0,0,8,0">
+                                <Image x:Name="SelectedLivePlayerIcon" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                            </Border>
+                            <TextBlock x:Name="SelectedLivePlayerText" Text="Oyuncu seç" Foreground="#F4F5F6" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="SelectedLiveAgentText" Text="" Foreground="#83D8DE" FontSize="10.5" FontWeight="SemiBold" Margin="7,0,2,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="2" Background="#14161A" BorderBrush="#303238" BorderThickness="1" CornerRadius="18" Padding="14,8" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="8" Height="8" Fill="{StaticResource Accent}" Margin="0,0,9,0" VerticalAlignment="Center"/>
+                            <Ellipse x:Name="LoadoutStatusDot" Width="8" Height="8" Fill="#D9B979" Margin="0,0,9,0" VerticalAlignment="Center"/>
                             <TextBlock x:Name="LoadoutStatusText" Text="Önce maçınızın başlamasını bekleyin." Foreground="#C9D2D5" FontSize="10" FontWeight="SemiBold"/>
                         </StackPanel>
                     </Border>
                 </Grid>
-                <Grid Grid.Row="2" Margin="32,8,32,22">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="320"/><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <Border Grid.Column="0" CornerRadius="15" BorderBrush="#2C3035" BorderThickness="1" ClipToBounds="True">
-                        <Border.Background>
-                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#14191C" Offset="0"/><GradientStop Color="#0F1116" Offset="0.62"/><GradientStop Color="#102024" Offset="1"/></LinearGradientBrush>
-                        </Border.Background>
-                        <Grid Margin="18">
-                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                            <TextBlock Text="MAÇTAKİ OYUNCULAR" Foreground="{StaticResource Muted}" FontSize="10" FontWeight="SemiBold" Margin="2,2,0,13"/>
-                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                                <StackPanel>
-                                    <Border Background="#14232A" BorderBrush="#28434D" BorderThickness="1" CornerRadius="9" Padding="10,7" Margin="0,0,0,8">
-                                        <TextBlock Text="BLUE TEAM" Foreground="#7EC8E8" FontSize="10" FontWeight="Bold"/>
-                                    </Border>
-                                    <ItemsControl x:Name="BluePlayerItems">
-                                        <ItemsControl.ItemTemplate><DataTemplate>
-                                            <Button Click="LivePlayer_Click" Tag="{Binding}" Background="#151B20" Foreground="#F4F5F6" BorderBrush="#28343B" BorderThickness="1" Padding="10,8" Margin="0,0,0,6" HorizontalContentAlignment="Left">
-                                                <StackPanel><TextBlock Text="{Binding DisplayName}" FontSize="11" FontWeight="SemiBold"/><TextBlock Text="{Binding AgentName}" Foreground="{StaticResource Muted}" FontSize="9" Margin="0,2,0,0"/></StackPanel>
-                                            </Button>
-                                        </DataTemplate></ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <Border Background="#25191C" BorderBrush="#493034" BorderThickness="1" CornerRadius="9" Padding="10,7" Margin="0,10,0,8">
-                                        <TextBlock Text="RED TEAM" Foreground="#EB8888" FontSize="10" FontWeight="Bold"/>
-                                    </Border>
-                                    <ItemsControl x:Name="RedPlayerItems">
-                                        <ItemsControl.ItemTemplate><DataTemplate>
-                                            <Button Click="LivePlayer_Click" Tag="{Binding}" Background="#1D171A" Foreground="#F4F5F6" BorderBrush="#3B292D" BorderThickness="1" Padding="10,8" Margin="0,0,0,6" HorizontalContentAlignment="Left">
-                                                <StackPanel><TextBlock Text="{Binding DisplayName}" FontSize="11" FontWeight="SemiBold"/><TextBlock Text="{Binding AgentName}" Foreground="{StaticResource Muted}" FontSize="9" Margin="0,2,0,0"/></StackPanel>
-                                            </Button>
-                                        </DataTemplate></ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
-                            </ScrollViewer>
-                        </Grid>
-                    </Border>
-                    <Border Grid.Column="2" Background="#0F1015" BorderBrush="#25262B" BorderThickness="1" CornerRadius="14" Padding="18">
+
+                <Grid Grid.Row="2" Margin="28,0,28,10">
+                    <Border x:Name="NoLiveMatchBanner" Background="#14161A" BorderBrush="#292B30" BorderThickness="1" CornerRadius="10" Padding="13,9">
                         <Grid>
-                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                            <StackPanel Margin="4,0,0,12">
-                                <TextBlock Text="OYUNCU LOADOUT'U" Foreground="{StaticResource Muted}" FontSize="10" FontWeight="SemiBold"/>
-                                <TextBlock x:Name="SelectedLivePlayerText" Text="Oyuncu seç" Foreground="#F4F5F6" FontFamily="./assets/fonts/#Barlow" FontStretch="Condensed" FontSize="26" FontWeight="Bold" Margin="0,2,0,0"/>
-                            </StackPanel>
-                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                                <ItemsControl x:Name="WeaponLoadoutItems">
-                                    <ItemsControl.ItemTemplate><DataTemplate>
-                                        <Border Background="#15171C" BorderBrush="#292C33" BorderThickness="1" CornerRadius="11" Padding="14" Margin="0,0,0,9">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions><ColumnDefinition Width="150"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                                <Image Source="{Binding SkinImage}" Width="138" Height="78" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding Weapon}" Foreground="#F4F5F6" FontSize="13" FontWeight="Bold"/>
-                                                    <TextBlock Text="{Binding Skin}" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,3,0,0" TextWrapping="Wrap"/>
-                                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                                        <Border Width="30" Height="30" Background="#202329" CornerRadius="6" Margin="0,0,8,0">
-                                                            <Image Source="{Binding BuddyImage}" Width="25" Height="25" Stretch="Uniform"/>
-                                                        </Border>
-                                                        <TextBlock Text="{Binding Buddy}" Foreground="#AEB9BD" FontSize="10" VerticalAlignment="Center"/>
-                                                    </StackPanel>
-                                                </StackPanel>
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate></ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Width="3" CornerRadius="1.5" Background="{StaticResource Accent}" Margin="0,1,11,1"/>
+                            <WrapPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="Önce maçınızın başlamasını bekleyin." Foreground="#F4F5F6" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,8,0"/>
+                                <TextBlock Text="Aktif maç kimliği her 10 saniyede bir kontrol edilir; maç başladığında BLUE ve RED takımlarındaki oyuncular ile silah skinleri otomatik yüklenir." Foreground="{StaticResource Muted}" FontSize="11"/>
+                            </WrapPanel>
                         </Grid>
                     </Border>
+                    <StackPanel x:Name="LiveTeamsPanel" Visibility="Collapsed">
+                        <Grid Margin="0,0,0,5">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="62"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Background="#142629" BorderBrush="#235E64" BorderThickness="1" CornerRadius="8" Margin="0,0,6,0" Padding="6,0">
+                                <TextBlock Text="BLUE" Foreground="#83D8DE" FontFamily="./assets/fonts/#Barlow" FontStretch="Condensed" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ItemsControl x:Name="BluePlayerItems" Grid.Column="1" ItemTemplate="{StaticResource BluePlayerTemplate}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                        </Grid>
+                        <Grid x:Name="RedTeamRow">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="62"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Background="#25191C" BorderBrush="#493034" BorderThickness="1" CornerRadius="8" Margin="0,0,6,0" Padding="6,0">
+                                <TextBlock Text="RED" Foreground="#EB8888" FontFamily="./assets/fonts/#Barlow" FontStretch="Condensed" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ItemsControl x:Name="RedPlayerItems" Grid.Column="1" ItemTemplate="{StaticResource RedPlayerTemplate}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                        </Grid>
+                    </StackPanel>
                 </Grid>
+
+                <Border Grid.Row="3" Margin="28,0,28,18" Background="#0F1015" CornerRadius="14" BorderBrush="#25262B" BorderThickness="1" ClipToBounds="True">
+                    <Grid>
+                        <Canvas IsHitTestVisible="False" ClipToBounds="True">
+                            <Line X1="-40" Y1="240" X2="260" Y2="-30" Stroke="#235E64" StrokeThickness="1.2" Opacity="0.22"/>
+                            <Line X1="170" Y1="-20" X2="820" Y2="630" Stroke="#292B30" StrokeThickness="1" Opacity="0.35"/>
+                            <Line X1="640" Y1="-30" X2="1120" Y2="450" Stroke="#36B7C1" StrokeThickness="1" Opacity="0.09"/>
+                        </Canvas>
+                        <ScrollViewer x:Name="ArsenalScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ScrollViewer.Resources>
+                                <Style TargetType="ScrollBar" BasedOn="{StaticResource ModernScrollBar}"/>
+                            </ScrollViewer.Resources>
+                            <Border Height="{Binding ViewportHeight, ElementName=ArsenalScroll}" MinHeight="490">
+                                <Grid x:Name="ArsenalColumnsGrid" Margin="18,12,18,14" RenderTransformOrigin="0.5,0.5">
+                                    <Grid.RenderTransform><TranslateTransform Y="0"/></Grid.RenderTransform>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="16"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="16"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="16"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <!-- Column 1: BEYLİK SİLAHLAR -->
+                                    <Grid Grid.Column="0">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Text="BEYLİK SİLAHLAR" Style="{StaticResource ArsenalSectionHeader}"/>
+                                        <ItemsControl x:Name="SidearmLoadoutItems" Grid.Row="1" ItemTemplate="{StaticResource ArsenalWeaponTemplate}">
+                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        </ItemsControl>
+                                    </Grid>
+
+                                    <!-- Column 2: HAFİF MAKİNELİLER / POMPALI TÜFEKLER / YAKIN DÖVÜŞ SİLAHI -->
+                                    <Grid Grid.Column="2">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="2*"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="2*"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="1*"/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Text="HAFİF MAKİNELİLER" Style="{StaticResource ArsenalSectionHeader}"/>
+                                        <ItemsControl x:Name="SmgLoadoutItems" Grid.Row="1" ItemTemplate="{StaticResource ArsenalWeaponTemplate}">
+                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        </ItemsControl>
+                                        <TextBlock Grid.Row="2" Text="POMPALI TÜFEKLER" Style="{StaticResource ArsenalSectionHeader}" Margin="0,9,0,5"/>
+                                        <ItemsControl x:Name="ShotgunLoadoutItems" Grid.Row="3" ItemTemplate="{StaticResource ArsenalWeaponTemplate}">
+                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        </ItemsControl>
+                                        <TextBlock Grid.Row="4" Text="YAKIN DÖVÜŞ SİLAHI" Style="{StaticResource ArsenalSectionHeader}" Margin="0,9,0,5"/>
+                                        <ItemsControl x:Name="MeleeLoadoutItems" Grid.Row="5" ItemTemplate="{StaticResource ArsenalWeaponTemplate}">
+                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        </ItemsControl>
+                                    </Grid>
+
+                                    <!-- Column 3: TÜFEKLER -->
+                                    <Grid Grid.Column="4">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Text="TÜFEKLER" Style="{StaticResource ArsenalSectionHeader}"/>
+                                        <ItemsControl x:Name="RifleLoadoutItems" Grid.Row="1" ItemTemplate="{StaticResource ArsenalWeaponTemplate}">
+                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        </ItemsControl>
+                                    </Grid>
+
+                                    <!-- Column 4: KESKİN NİŞANCI TÜFEKLERİ / MAKİNELİ TÜFEKLER -->
+                                    <Grid Grid.Column="6">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="3*"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="2*"/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Text="KESKİN NİŞANCI TÜFEKLERİ" Style="{StaticResource ArsenalSectionHeader}"/>
+                                        <ItemsControl x:Name="SniperLoadoutItems" Grid.Row="1" ItemTemplate="{StaticResource ArsenalWeaponTemplate}">
+                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        </ItemsControl>
+                                        <TextBlock Grid.Row="2" Text="MAKİNELİ TÜFEKLER" Style="{StaticResource ArsenalSectionHeader}" Margin="0,9,0,5"/>
+                                        <ItemsControl x:Name="HeavyLoadoutItems" Grid.Row="3" ItemTemplate="{StaticResource ArsenalWeaponTemplate}">
+                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        </ItemsControl>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
             </Grid>
         </Border>
         <Border x:Name="MessagesPage" Grid.Column="1" Margin="0,10,10,10" Background="#040507" BorderBrush="#1C1D21" BorderThickness="1" CornerRadius="17" ClipToBounds="True" Visibility="Collapsed">

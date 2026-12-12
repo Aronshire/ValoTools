@@ -59,6 +59,8 @@ public partial class Dashboard : Window
     private CancellationTokenSource? _liveLoadoutsCancellation;
     private string? _currentLiveMatchId;
     private List<LivePlayerLoadout> _livePlayers = [];
+    private LivePlayerLoadout? _selectedLivePlayer;
+    private bool _defaultArsenalLoaded;
     private CancellationTokenSource? _chatListCancellation;
     private CancellationTokenSource? _chatHistoryCancellation;
     private string _currentChatPlayerId = "";
@@ -497,6 +499,14 @@ public partial class Dashboard : Window
             button.BorderBrush = isActive
                 ? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#235E64"))
                 : Brushes.Transparent;
+            if (button.Content is StackPanel { Children.Count: >= 2 } stack &&
+                stack.Children[0] is TextBlock icon && stack.Children[1] is TextBlock label)
+            {
+                icon.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
+                    isActive ? "#36B7C1" : "#8A9196"));
+                label.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
+                    isActive ? "#F4F5F6" : "#A8ADB3"));
+            }
         }
     }
 
@@ -624,6 +634,9 @@ public partial class Dashboard : Window
 
     private async Task WatchLiveLoadoutsAsync(CancellationToken cancellationToken)
     {
+        if (_currentLiveMatchId is null && !_defaultArsenalLoaded)
+            await DisplayArsenalAsync(null, animate: true, cancellationToken);
+
         while (!cancellationToken.IsCancellationRequested)
         {
             try
@@ -632,16 +645,24 @@ public partial class Dashboard : Window
                 var matchId = context is null ? null : await _riot.GetCurrentGameMatchIdAsync(context, cancellationToken);
                 if (string.IsNullOrWhiteSpace(matchId))
                 {
+                    var hadActiveMatch = _currentLiveMatchId is not null;
                     _currentLiveMatchId = null;
+                    _selectedLivePlayer = null;
                     _livePlayers = [];
                     BluePlayerItems.ItemsSource = null;
                     RedPlayerItems.ItemsSource = null;
-                    WeaponLoadoutItems.ItemsSource = null;
+                    LiveTeamsPanel.Visibility = Visibility.Collapsed;
+                    NoLiveMatchBanner.Visibility = Visibility.Visible;
+                    SelectedPlayerHeaderBadge.Visibility = Visibility.Collapsed;
                     LoadoutStatusText.Text = "Önce maçınızın başlamasını bekleyin.";
+                    LoadoutStatusDot.Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#D9B979"));
+                    if (hadActiveMatch || !_defaultArsenalLoaded)
+                        await DisplayArsenalAsync(null, animate: hadActiveMatch, cancellationToken);
                 }
                 else if (!string.Equals(matchId, _currentLiveMatchId, StringComparison.OrdinalIgnoreCase))
                 {
                     LoadoutStatusText.Text = "Maç bulundu, oyuncu loadoutları yükleniyor...";
+                    LoadoutStatusDot.Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#D9B979"));
                     var players = await _riot.GetLivePlayerLoadoutsAsync(context!, matchId, cancellationToken);
                     if (players is { Count: > 0 })
                     {
@@ -652,28 +673,57 @@ public partial class Dashboard : Window
                         _livePlayers = players.Select(player =>
                         {
                             var name = names.GetValueOrDefault(player.PlayerId, (GameName: "", TagLine: ""));
-                            var agentName = _allAgents.FirstOrDefault(agent =>
-                                string.Equals(agent.Id, player.AgentId, StringComparison.OrdinalIgnoreCase))?.Name ?? "Unknown agent";
-                            return player with { GameName = name.GameName, TagLine = name.TagLine, AgentName = agentName };
+                            var agent = _allAgents.FirstOrDefault(item =>
+                                string.Equals(item.Id, player.AgentId, StringComparison.OrdinalIgnoreCase));
+                            return player with
+                            {
+                                GameName = name.GameName,
+                                TagLine = name.TagLine,
+                                AgentName = agent?.Name ?? "Bilinmeyen ajan",
+                                AgentIconUrl = agent?.IconUrl
+                            };
                         }).ToList();
-                        BluePlayerItems.ItemsSource = _livePlayers.Where(player => player.Team.Equals("Blue", StringComparison.OrdinalIgnoreCase)).ToList();
-                        RedPlayerItems.ItemsSource = _livePlayers.Where(player => player.Team.Equals("Red", StringComparison.OrdinalIgnoreCase)).ToList();
+
+                        var bluePlayers = _livePlayers.Where(player =>
+                            player.Team.Equals("Blue", StringComparison.OrdinalIgnoreCase)).ToList();
+                        var redPlayers = _livePlayers.Where(player =>
+                            player.Team.Equals("Red", StringComparison.OrdinalIgnoreCase)).ToList();
+                        if (bluePlayers.Count == 0 && redPlayers.Count == 0)
+                        {
+                            var splitIndex = (_livePlayers.Count + 1) / 2;
+                            bluePlayers = _livePlayers.Take(splitIndex).ToList();
+                            redPlayers = _livePlayers.Skip(splitIndex).ToList();
+                        }
+
+                        BluePlayerItems.ItemsSource = bluePlayers;
+                        RedPlayerItems.ItemsSource = redPlayers;
+                        RedTeamRow.Visibility = redPlayers.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                        NoLiveMatchBanner.Visibility = Visibility.Collapsed;
+                        LiveTeamsPanel.Visibility = Visibility.Visible;
+
                         var selectedPlayer = _livePlayers.FirstOrDefault(player =>
                             string.Equals(player.PlayerId, context!.PlayerId, StringComparison.OrdinalIgnoreCase)) ?? _livePlayers[0];
-                        await DisplayLivePlayerAsync(selectedPlayer);
-                        LoadoutStatusText.Text = $"Maç bulundu • {_livePlayers.Count} oyuncu • Loadoutlar güncel";
+                        await SelectLivePlayerAsync(selectedPlayer, cancellationToken);
+                        LoadoutStatusText.Text = $"Maç aktif • {_livePlayers.Count} oyuncu";
+                        LoadoutStatusDot.Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#36B7C1"));
                     }
-                    else LoadoutStatusText.Text = "Maç bulundu, loadout verisi henüz hazır değil. 10 saniye içinde tekrar denenecek.";
+                    else
+                    {
+                        LoadoutStatusText.Text = "Maç bulundu, loadout verisi hazırlanıyor...";
+                        LoadoutStatusDot.Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#D9B979"));
+                    }
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { break; }
             catch (HttpRequestException ex)
             {
                 LoadoutStatusText.Text = $"Maç verisi alınamadı: HTTP {(int?)ex.StatusCode ?? 0}. Tekrar deneniyor.";
+                LoadoutStatusDot.Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E46B75"));
             }
             catch (Exception ex)
             {
                 LoadoutStatusText.Text = $"Maç verisi alınamadı: {ex.Message}";
+                LoadoutStatusDot.Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E46B75"));
             }
 
             try { await Task.Delay(TimeSpan.FromSeconds(10), cancellationToken); }
@@ -684,19 +734,71 @@ public partial class Dashboard : Window
     private async void LivePlayer_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: LivePlayerLoadout player }) return;
-        await DisplayLivePlayerAsync(player);
+        if (ReferenceEquals(_selectedLivePlayer, player)) return;
+        await SelectLivePlayerAsync(player, CancellationToken.None);
     }
 
-    private async Task DisplayLivePlayerAsync(LivePlayerLoadout player)
+    private async Task SelectLivePlayerAsync(LivePlayerLoadout player, CancellationToken cancellationToken)
     {
-        SelectedLivePlayerText.Text = $"{player.DisplayName}  •  {player.AgentName}";
+        _selectedLivePlayer = player;
+        foreach (var item in _livePlayers)
+            item.IsSelected = ReferenceEquals(item, player);
+
+        var isRed = player.Team.Equals("Red", StringComparison.OrdinalIgnoreCase);
+        SelectedLivePlayerText.Text = player.DisplayName;
+        SelectedLiveAgentText.Text = $"•  {player.AgentName}";
+        SelectedLiveAgentText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
+            isRed ? "#EB8888" : "#83D8DE"));
+        SelectedPlayerHeaderBadge.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
+            isRed ? "#25191C" : "#142629"));
+        SelectedPlayerHeaderBadge.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
+            isRed ? "#493034" : "#235E64"));
+        SelectedLivePlayerIcon.Source = Uri.TryCreate(player.AgentIconUrl, UriKind.Absolute, out var iconUri)
+            ? new BitmapImage(iconUri)
+            : null;
+        SelectedPlayerHeaderBadge.Visibility = Visibility.Visible;
+
+        await DisplayArsenalAsync(player, animate: true, cancellationToken);
+    }
+
+    private async Task DisplayArsenalAsync(LivePlayerLoadout? player, bool animate, CancellationToken cancellationToken)
+    {
         try
         {
-            WeaponLoadoutItems.ItemsSource = await LiveLoadoutCatalog.DescribeAsync(player);
+            var arsenal = await LiveLoadoutCatalog.DescribeArsenalAsync(player, cancellationToken);
+            if (cancellationToken.IsCancellationRequested) return;
+
+            SidearmLoadoutItems.ItemsSource = arsenal.Sidearms;
+            SmgLoadoutItems.ItemsSource = arsenal.Smgs;
+            ShotgunLoadoutItems.ItemsSource = arsenal.Shotguns;
+            MeleeLoadoutItems.ItemsSource = arsenal.Melee;
+            RifleLoadoutItems.ItemsSource = arsenal.Rifles;
+            SniperLoadoutItems.ItemsSource = arsenal.Snipers;
+            HeavyLoadoutItems.ItemsSource = arsenal.Heavies;
+            _defaultArsenalLoaded = player is null;
+
+            var targetOpacity = player is null ? 0.86 : 1.0;
+            if (animate)
+            {
+                ArsenalColumnsGrid.BeginAnimation(OpacityProperty,
+                    new DoubleAnimation(0.45, targetOpacity, TimeSpan.FromMilliseconds(230)) { EasingFunction = EaseOut });
+                if (ArsenalColumnsGrid.RenderTransform is TranslateTransform translate)
+                {
+                    translate.BeginAnimation(TranslateTransform.YProperty,
+                        new DoubleAnimation(7, 0, TimeSpan.FromMilliseconds(250)) { EasingFunction = EaseOut });
+                }
+            }
+            else
+            {
+                ArsenalColumnsGrid.BeginAnimation(OpacityProperty, null);
+                ArsenalColumnsGrid.Opacity = targetOpacity;
+            }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception)
         {
-            WeaponLoadoutItems.ItemsSource = new[] { new WeaponSkinLine("Loadout verisi çözümlenemedi", "", null, "", null) };
+            if (player is not null)
+                LoadoutStatusText.Text = "Silah kataloğu yüklenemedi; bağlantınızı kontrol edin.";
         }
     }
 
