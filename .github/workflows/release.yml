@@ -18,11 +18,13 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Verify version matches tag
+        id: meta
         shell: pwsh
         run: |
           [xml]$project = Get-Content ValoTools.csproj
           $version = [string]$project.Project.PropertyGroup.Version
           if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "Tag and project version do not match." }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
       - name: Install Inno Setup 7
         shell: pwsh
@@ -44,15 +46,104 @@ jobs:
         shell: pwsh
         run: dotnet run --project tests/UpdateCheck/UpdateCheck.csproj
 
-      - name: Build portable app and setup
+      # Unsigned fallback until SignPath Foundation variables are configured
+      - name: Build portable app and setup (unsigned)
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID == '' }}
         shell: pwsh
         run: ./installer/build.ps1
+
+      # Two-step SignPath signing: 1) sign app binaries, 2) build & sign Inno Setup installer
+      - name: Publish app binaries for signing
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        shell: pwsh
+        run: ./installer/build.ps1 -SkipInstaller
+
+      - name: Upload unsigned app binaries
+        id: upload-unsigned-binaries
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-app-binaries
+          path: |
+            publish/ValoTools/win-x64/ValoTools.exe
+            publish/ValoTools/win-x64/ValoTools.dll
+
+      - name: Sign app binaries with SignPath
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'valotools' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_APP_ARTIFACT_SLUG || 'app-binaries' }}
+          github-artifact-id: ${{ steps.upload-unsigned-binaries.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-binaries
+
+      - name: Verify and stage signed app binaries
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        shell: pwsh
+        run: |
+          $version = "${{ steps.meta.outputs.version }}"
+          foreach ($name in @('ValoTools.exe', 'ValoTools.dll')) {
+            $signedFile = Join-Path $PWD "signed-binaries/$name"
+            if (-not (Test-Path -LiteralPath $signedFile)) {
+              throw "Signed binary missing: $signedFile"
+            }
+            $sig = Get-AuthenticodeSignature -LiteralPath $signedFile
+            if ($sig.Status -ne 'Valid') {
+              throw "Authenticode verification failed for $name ($($sig.Status))."
+            }
+            Copy-Item -LiteralPath $signedFile -Destination "publish/ValoTools/win-x64/$name" -Force
+            Copy-Item -LiteralPath $signedFile -Destination "dist/ValoTools-$version/$name" -Force
+          }
+
+      - name: Build setup from signed binaries
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        shell: pwsh
+        run: ./installer/build.ps1 -SkipPublish
+
+      - name: Upload unsigned setup
+        id: upload-unsigned-installer
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-installer
+          path: dist/ValoTools-Setup-${{ steps.meta.outputs.version }}.exe
+
+      - name: Sign setup with SignPath
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'valotools' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_INSTALLER_ARTIFACT_SLUG || 'installer' }}
+          github-artifact-id: ${{ steps.upload-unsigned-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-installer
+
+      - name: Verify and replace signed setup
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        shell: pwsh
+        run: |
+          $version = "${{ steps.meta.outputs.version }}"
+          $signedSetup = Join-Path $PWD "signed-installer/ValoTools-Setup-$version.exe"
+          if (-not (Test-Path -LiteralPath $signedSetup)) {
+            throw "Signed installer missing: $signedSetup"
+          }
+          $sig = Get-AuthenticodeSignature -LiteralPath $signedSetup
+          if ($sig.Status -ne 'Valid') {
+            throw "Authenticode verification failed for installer ($($sig.Status))."
+          }
+          Copy-Item -LiteralPath $signedSetup -Destination "dist/ValoTools-Setup-$version.exe" -Force
 
       - name: Verify setup output
         shell: pwsh
         run: |
-          [xml]$project = Get-Content ValoTools.csproj
-          $version = [string]$project.Project.PropertyGroup.Version
+          $version = "${{ steps.meta.outputs.version }}"
           $installer = Join-Path $PWD "dist/ValoTools-Setup-$version.exe"
           $portableApp = Join-Path $PWD "dist/ValoTools-$version/ValoTools.exe"
           if (-not (Test-Path -LiteralPath $installer) -or (Get-Item -LiteralPath $installer).Length -lt 1MB) {
@@ -67,6 +158,5 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          [xml]$project = Get-Content ValoTools.csproj
-          $version = [string]$project.Project.PropertyGroup.Version
+          $version = "${{ steps.meta.outputs.version }}"
           gh release create $env:GITHUB_REF_NAME "dist/ValoTools-Setup-$version.exe" --verify-tag --title "ValoTools $version" --generate-notes --latest

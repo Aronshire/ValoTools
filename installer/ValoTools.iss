@@ -8,6 +8,20 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher=Aronshire
+AppPublisherURL=https://github.com/Aronshire/ValoTools
+AppSupportURL=https://github.com/Aronshire/ValoTools/issues
+AppUpdatesURL=https://github.com/Aronshire/ValoTools/releases
+VersionInfoVersion={#AppVersion}.0
+VersionInfoTextVersion={#AppVersion}
+VersionInfoProductName={#AppName}
+VersionInfoProductVersion={#AppVersion}.0
+VersionInfoProductTextVersion={#AppVersion}
+VersionInfoCompany=Aronshire
+VersionInfoDescription={#AppName} Setup
+#ifdef UseSignTool
+SignTool=valosign
+SignedUninstaller=yes
+#endif
 DefaultDirName={localappdata}\Programs\{#AppName}
 UsePreviousAppDir=yes
 DefaultGroupName={#AppName}
