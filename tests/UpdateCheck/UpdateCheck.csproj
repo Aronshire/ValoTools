@@ -9,5 +9,7 @@
   <ItemGroup>
     <Compile Include="UpdateCheck.cs" />
     <Compile Include="..\..\Services\UpdateService.cs" Link="UpdateService.cs" />
+    <Compile Include="..\..\Services\Loc.cs" Link="Loc.cs" />
+    <Compile Include="..\..\Services\SettingsStore.cs" Link="SettingsStore.cs" />
   </ItemGroup>
 </Project>

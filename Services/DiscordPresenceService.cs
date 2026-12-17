@@ -13,7 +13,7 @@ internal sealed class DiscordPresenceService(RiotClient riot, Func<IReadOnlyColl
     // Existing ValoCord Discord application ID, retained so its registered application remains usable.
     private const string ClientId = "1025869206253748295";
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(12) };
-    private static Dictionary<string, ValorantMapInfo>? _maps;
+    private static readonly Dictionary<string, Dictionary<string, ValorantMapInfo>> MapsByLocale = new(StringComparer.OrdinalIgnoreCase);
 
     public event Action<DiscordPresenceUpdate>? StatusChanged;
 
@@ -40,11 +40,11 @@ internal sealed class DiscordPresenceService(RiotClient riot, Func<IReadOnlyColl
                         {
                             client.Dispose();
                             client = null;
-                            Publish("DISCORD BULUNAMADI", "Discord masaüstü uygulamasını açın", false);
+                            Publish(Loc.Get("Discord_NotFound"), Loc.Get("Discord_OpenDesktop"), false);
                         }
                         else
                         {
-                            Publish("DISCORD BAĞLANDI", "VALORANT durumu bekleniyor", true);
+                            Publish(Loc.Get("Discord_Connected"), Loc.Get("Discord_WaitingState"), true);
                         }
                     }
 
@@ -59,7 +59,7 @@ internal sealed class DiscordPresenceService(RiotClient riot, Func<IReadOnlyColl
                                 lastPresenceKey = null;
                                 lastPhase = null;
                             }
-                            Publish("DISCORD BAĞLI", "VALORANT oturumu bekleniyor", true);
+                            Publish(Loc.Get("Discord_ConnectedShort"), Loc.Get("Discord_WaitingSession"), true);
                         }
                         else
                         {
@@ -76,7 +76,7 @@ internal sealed class DiscordPresenceService(RiotClient riot, Func<IReadOnlyColl
                                 lastPresenceKey = key;
                                 DebugConsole.WriteLine($"[DISCORD RPC] Presence queued: {presence.Details}; state={presence.State ?? "(empty)"}.");
                             }
-                            Publish("RICH PRESENCE AKTİF", presence.Details ?? "VALORANT", true);
+                            Publish(Loc.Get("Discord_Active"), presence.Details ?? "VALORANT", true);
                         }
                     }
                 }
@@ -91,7 +91,7 @@ internal sealed class DiscordPresenceService(RiotClient riot, Func<IReadOnlyColl
                     client = null;
                     lastPresenceKey = null;
                     lastPhase = null;
-                    Publish("DISCORD RPC HATASI", ex.Message, false);
+                    Publish(Loc.Get("Discord_Error"), ex.Message, false);
                 }
 
                 try
@@ -115,7 +115,7 @@ internal sealed class DiscordPresenceService(RiotClient riot, Func<IReadOnlyColl
                 catch { }
                 client.Dispose();
             }
-            Publish("DISCORD RPC KAPALI", "Rich Presence devre dışı", false);
+            Publish(Loc.Get("Discord_Closed"), Loc.Get("Discord_Disabled"), false);
         }
     }
 
@@ -128,18 +128,18 @@ internal sealed class DiscordPresenceService(RiotClient riot, Func<IReadOnlyColl
         client.OnReady += (_, _) =>
         {
             DebugConsole.WriteLine("[DISCORD RPC] Discord sent READY.");
-            Publish("DISCORD BAĞLANDI", "Discord Rich Presence hazır", true);
+            Publish(Loc.Get("Discord_Connected"), Loc.Get("Discord_Ready"), true);
         };
         client.OnClose += (_, _) =>
         {
             DebugConsole.WriteLine("[DISCORD RPC] Discord closed the RPC connection.");
-            Publish("DISCORD YENİDEN BAĞLANIYOR", "Discord bağlantısı kesildi", false);
+            Publish(Loc.Get("Discord_Reconnecting"), Loc.Get("Discord_Disconnected"), false);
         };
         client.OnConnectionFailed += (_, _) => DebugConsole.WriteLine("[DISCORD RPC] Connection attempt failed.");
         client.OnError += (_, error) =>
         {
             DebugConsole.WriteLine($"[DISCORD RPC] Discord error {error.Code}: {error.Message}");
-            Publish("DISCORD RPC HATASI", $"{error.Code}: {error.Message}", false);
+            Publish(Loc.Get("Discord_Error"), $"{error.Code}: {error.Message}", false);
         };
         return client;
     }
@@ -148,15 +148,17 @@ internal sealed class DiscordPresenceService(RiotClient riot, Func<IReadOnlyColl
         ValorantGameState game, DateTimeOffset phaseStartedAt, CancellationToken cancellationToken)
     {
         var mode = FormatMode(game.QueueId);
+        var lobbyText = Loc.Get("Discord_PhaseLobby");
+        var inGameText = Loc.Get("Discord_PhaseInGame");
         var details = game.SessionLoopState.ToUpperInvariant() switch
         {
-            "STARTING_GAME" => "Oyun başlatılıyor",
-            "MENUS" => string.IsNullOrWhiteSpace(mode) ? "Lobi" : $"Lobi • {mode}",
-            "PREGAME" => "Ajan seçimi",
+            "STARTING_GAME" => Loc.Get("Discord_PhaseStarting"),
+            "MENUS" => string.IsNullOrWhiteSpace(mode) ? lobbyText : $"{lobbyText} • {mode}",
+            "PREGAME" => Loc.Get("Discord_PhaseAgentSelect"),
             "INGAME" when game.AllyScore is not null && game.EnemyScore is not null =>
-                $"Oyunda • {game.AllyScore} - {game.EnemyScore}",
-            "INGAME" => "Oyunda",
-            _ => "VALORANT oynuyor"
+                $"{inGameText} • {game.AllyScore} - {game.EnemyScore}",
+            "INGAME" => inGameText,
+            _ => Loc.Get("Discord_PhasePlaying")
         };
 
         string? mapImage = null;
@@ -165,7 +167,7 @@ internal sealed class DiscordPresenceService(RiotClient riot, Func<IReadOnlyColl
         {
             try
             {
-                var maps = await GetMapsAsync(cancellationToken);
+                var maps = await GetMapsAsync(Loc.Instance.ValorantApiLanguage, cancellationToken);
                 if (maps.TryGetValue(game.MapId, out var map))
                 {
                     mapImage = map.ImageUrl;
@@ -207,7 +209,17 @@ internal sealed class DiscordPresenceService(RiotClient riot, Func<IReadOnlyColl
         };
 
         // Keep the phase start out of the key: the RPC library suppresses identical updates itself.
-        var key = JsonSerializer.Serialize(new { details, mode, mapImage, mapName, agentImage, agentName, phase = game.SessionLoopState });
+        var key = JsonSerializer.Serialize(new
+        {
+            lang = Loc.Instance.Code,
+            details,
+            mode,
+            mapImage,
+            mapName,
+            agentImage,
+            agentName,
+            phase = game.SessionLoopState
+        });
         return (presence, key);
     }
 
@@ -216,26 +228,26 @@ internal sealed class DiscordPresenceService(RiotClient riot, Func<IReadOnlyColl
         if (string.IsNullOrWhiteSpace(queueId)) return "";
         return queueId.Trim().ToLowerInvariant() switch
         {
-            "competitive" => "Rekabetçi",
-            "unrated" => "Derecesiz",
-            "swiftplay" => "Tam Gaz",
-            "hurm" => "Takımlı Ölüm Maçı",
-            "deathmatch" => "Ölüm Maçı",
-            "ggteam" or "escalation" => "Tırmanış",
-            "onefa" or "replication" => "Kopya",
-            "spikerush" => "Spike Rush",
-            "customgame" or "custom" => "Özel Oyun",
-            "abilitydraftarena" => "Galeyan: Güç Bozulması",
-            "skirmish2v2" => "Çarpışma: 2'ye 2",
-            "replaynewplayerexperience" => "Temel Eğitim",
+            "competitive" => Loc.Get("Mode_Competitive"),
+            "unrated" => Loc.Get("Mode_Unrated"),
+            "swiftplay" => Loc.Get("Mode_Swiftplay"),
+            "hurm" => Loc.Get("Mode_TeamDeathmatch"),
+            "deathmatch" => Loc.Get("Mode_Deathmatch"),
+            "ggteam" or "escalation" => Loc.Get("Mode_Escalation"),
+            "onefa" or "replication" => Loc.Get("Mode_Replication"),
+            "spikerush" => Loc.Get("Mode_SpikeRush"),
+            "customgame" or "custom" => Loc.Get("Mode_Custom"),
+            "abilitydraftarena" => Loc.Get("Mode_AbilityDraft"),
+            "skirmish2v2" => Loc.Get("Mode_Skirmish"),
+            "replaynewplayerexperience" => Loc.Get("Mode_BasicTraining"),
             _ => queueId
         };
     }
 
-    private static async Task<Dictionary<string, ValorantMapInfo>> GetMapsAsync(CancellationToken cancellationToken)
+    private static async Task<Dictionary<string, ValorantMapInfo>> GetMapsAsync(string apiLocale, CancellationToken cancellationToken)
     {
-        if (_maps is not null) return _maps;
-        using var response = await Http.GetAsync("https://valorant-api.com/v1/maps", cancellationToken);
+        if (MapsByLocale.TryGetValue(apiLocale, out var cached)) return cached;
+        using var response = await Http.GetAsync($"https://valorant-api.com/v1/maps?language={apiLocale}", cancellationToken);
         response.EnsureSuccessStatusCode();
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
@@ -250,7 +262,7 @@ internal sealed class DiscordPresenceService(RiotClient riot, Func<IReadOnlyColl
             if (!string.IsNullOrWhiteSpace(url)) maps[url] = map;
             if (!string.IsNullOrWhiteSpace(uuid)) maps[uuid] = map;
         }
-        _maps = maps;
+        MapsByLocale[apiLocale] = maps;
         return maps;
     }
 

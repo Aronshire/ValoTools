@@ -90,7 +90,7 @@ public sealed class UpdateService
             using var response = await Client.GetAsync(update.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             response.EnsureSuccessStatusCode();
             if (response.Content.Headers.ContentLength is long contentLength && contentLength != update.Size)
-                throw new InvalidDataException("İndirilen dosyanın boyutu sürüm bilgisiyle eşleşmiyor.");
+                throw new InvalidDataException(Loc.Get("Update_ErrSizeMismatch"));
             await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
             await using (var output = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
             {
@@ -101,15 +101,15 @@ public sealed class UpdateService
                 while ((read = await input.ReadAsync(buffer, cancellationToken)) != 0)
                 {
                     total += read;
-                    if (total > update.Size) throw new InvalidDataException("İndirilen dosya beklenenden büyük.");
+                    if (total > update.Size) throw new InvalidDataException(Loc.Get("Update_ErrTooLarge"));
                     await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
                     var percent = (int)(total * 100 / update.Size);
                     if (percent != lastPercent) { progress?.Report(percent); lastPercent = percent; }
                 }
-                if (total != update.Size) throw new InvalidDataException("İndirilen dosya eksik.");
+                if (total != update.Size) throw new InvalidDataException(Loc.Get("Update_ErrIncomplete"));
             }
             if (!await HasExpectedHashAsync(temporary, update.Sha256, cancellationToken))
-                throw new InvalidDataException("Kurulum dosyasının SHA-256 özeti doğrulanamadı.");
+                throw new InvalidDataException(Loc.Get("Update_ErrHashMismatch"));
             File.Move(temporary, destination, true);
             progress?.Report(100);
             return destination;

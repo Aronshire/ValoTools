@@ -10,5 +10,8 @@
     <Compile Include="ConnectionProbe.cs" />
     <Compile Include="..\..\Services\RiotClient.cs" Link="RiotClient.cs" />
     <Compile Include="..\..\Services\RegionResolver.cs" Link="RegionResolver.cs" />
+    <Compile Include="..\..\Services\DebugConsole.cs" Link="DebugConsole.cs" />
+    <Compile Include="..\..\Services\Loc.cs" Link="Loc.cs" />
+    <Compile Include="..\..\Services\SettingsStore.cs" Link="SettingsStore.cs" />
   </ItemGroup>
 </Project>

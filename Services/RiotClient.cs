@@ -11,7 +11,51 @@ namespace ValoTools.Services;
 public sealed record RiotContext(string PlayerId, string AccessToken, string EntitlementToken,
     string Version, RegionRoute Route);
 
-public sealed record PregameState(string Phase, string? PlayerSelectionState);
+public sealed record PregameState(string Phase, string? PlayerSelectionState, string? CharacterId = null);
+
+public enum CharmOverrideMode
+{
+    KeepExisting,
+    Set,
+    Clear
+}
+
+public sealed record PersonalizationGunOverride(
+    string WeaponId,
+    string SkinId,
+    string SkinLevelId,
+    string ChromaId,
+    CharmOverrideMode CharmMode = CharmOverrideMode.KeepExisting,
+    string? CharmInstanceId = null,
+    string? CharmId = null,
+    string? CharmLevelId = null);
+
+public sealed record PersonalizationGunEntry(
+    string WeaponId,
+    string SkinId,
+    string SkinLevelId,
+    string ChromaId,
+    string? CharmInstanceId,
+    string? CharmId,
+    string? CharmLevelId,
+    string AttachmentsRawJson,
+    string RawGunJson = "{}");
+
+public sealed record RiotPersonalizationSnapshot(
+    IReadOnlyList<PersonalizationGunEntry> Guns,
+    string? ActiveExpressionsRawJson,
+    string? SpraysRawJson,
+    string? IdentityRawJson,
+    bool Incognito,
+    string RawRootJson = "{}",
+    string ApiVersion = "v3");
+
+public sealed record OwnedBuddyInstance(string ItemId, string InstanceId);
+
+public sealed record OwnedCosmeticsSnapshot(
+    HashSet<string> SkinLevelIds,
+    HashSet<string> ChromaIds,
+    IReadOnlyList<OwnedBuddyInstance> BuddyInstances);
 
 public sealed record ValorantPresence(string? GameName, string? GameTag)
 {
@@ -41,6 +85,9 @@ public sealed record RiotChatMessage(string ConversationId, string SenderDisplay
 public sealed class RiotClient : IDisposable
 {
     private const string AgentItemTypeId = "01bb38e1-da47-4e6a-9b3d-945fe4655707";
+    private const string SkinLevelItemTypeId = "e7c63390-eda7-46e0-bb7a-a6abdacd2433";
+    private const string SkinChromaItemTypeId = "3ad1b2b2-acdb-4524-852f-954a76ddae0a";
+    private const string BuddyItemTypeId = "dd3bf334-87f3-40bd-b043-682a57a8dc3a";
     private static readonly HashSet<string> DefaultAgentIds = new(StringComparer.OrdinalIgnoreCase)
     {
         "9f0d8ba9-4140-b941-57d3-a7ad57c6b417", // Brimstone
@@ -52,7 +99,7 @@ public sealed class RiotClient : IDisposable
     private static readonly string Platform = Convert.ToBase64String(Encoding.UTF8.GetBytes(
         "{\"platformType\":\"PC\",\"platformOS\":\"Windows\",\"platformOSVersion\":\"10.0.19042.1.256.64bit\",\"platformChipset\":\"Unknown\"}"));
     private readonly HttpClient _local;
-    private readonly HttpClient _remote = new() { Timeout = TimeSpan.FromSeconds(8) };
+    private readonly HttpClient _remote = new() { Timeout = TimeSpan.FromSeconds(15) };
 
     public RiotClient()
     {
@@ -96,7 +143,7 @@ public sealed class RiotClient : IDisposable
             .FirstOrDefault(v => v.TryGetProperty("productId", out var id) && id.GetString() == "valorant");
         if (session.ValueKind == JsonValueKind.Undefined) return null;
         var version = session.GetProperty("version").GetString();
-        if (string.IsNullOrWhiteSpace(version)) throw new InvalidOperationException("VALORANT sürümü okunamadı.");
+        if (string.IsNullOrWhiteSpace(version)) throw new InvalidOperationException(Loc.Get("Riot_ErrVersion"));
 
         var arguments = session.GetProperty("launchConfiguration").GetProperty("arguments")
             .EnumerateArray().Select(a => a.GetString() ?? "").ToArray();
@@ -113,26 +160,26 @@ public sealed class RiotClient : IDisposable
             catch (HttpRequestException) { }
         }
         route ??= RegionResolver.FromLog(ReadRecentShooterLog());
-        if (route is null) throw new InvalidOperationException("Bölge otomatik algılanamadı. VALORANT'ı açıp yeniden deneyin.");
+        if (route is null) throw new InvalidOperationException(Loc.Get("Riot_ErrRegion"));
 
         using var token = await LocalGetAsync(lockfile.Value, "entitlements/v1/token", cancellationToken);
         var root = token.RootElement;
         return new RiotContext(
-            root.GetProperty("subject").GetString() ?? throw new InvalidOperationException("Oyuncu kimliği eksik."),
-            root.GetProperty("accessToken").GetString() ?? throw new InvalidOperationException("Erişim tokenı eksik."),
-            root.GetProperty("token").GetString() ?? throw new InvalidOperationException("Entitlement tokenı eksik."),
+            root.GetProperty("subject").GetString() ?? throw new InvalidOperationException(Loc.Get("Riot_ErrPlayerId")),
+            root.GetProperty("accessToken").GetString() ?? throw new InvalidOperationException(Loc.Get("Riot_ErrAccessToken")),
+            root.GetProperty("token").GetString() ?? throw new InvalidOperationException(Loc.Get("Riot_ErrEntitlement")),
             version, route);
     }
 
     public async Task<RiotChatOverview> GetChatConversationsAsync(CancellationToken cancellationToken)
     {
         var lockfile = ReadLockfile();
-        if (lockfile is null) throw new InvalidOperationException("Riot Client açık değil.");
+        if (lockfile is null) throw new InvalidOperationException(Loc.Get("Riot_ErrClientClosed"));
 
         using var conversationResponse = await LocalGetAsync(lockfile.Value, "chat/v6/conversations", cancellationToken);
         if (!conversationResponse.RootElement.TryGetProperty("conversations", out var conversationList) ||
             conversationList.ValueKind != JsonValueKind.Array)
-            throw new JsonException("Sohbet listesi beklenen biçimde değil.");
+            throw new JsonException(Loc.Get("Riot_ErrChatListJson"));
 
         var participantsTask = LocalGetAsync(lockfile.Value, "chat/v5/participants", cancellationToken);
         var sessionTask = LocalGetAsync(lockfile.Value, "chat/v1/session", cancellationToken);
@@ -182,15 +229,15 @@ public sealed class RiotClient : IDisposable
             var displayName = isGroup
                 ? names.Length switch
                 {
-                    0 => "Grup sohbeti",
+                    0 => Loc.Get("Chat_GroupDefault"),
                     1 => names[0],
                     2 => $"{names[0]}, {names[1]}",
                     _ => $"{names[0]}, {names[1]} +{names.Length - 2}"
                 }
-                : names.FirstOrDefault() ?? "İsimsiz sohbet";
+                : names.FirstOrDefault() ?? Loc.Get("Chat_Unnamed");
             var subtitle = isGroup
-                ? $"Grup sohbeti • {otherParticipants.Length} katılımcı"
-                : "Birebir mesajlaşma";
+                ? Loc.Format("Chat_GroupSubtitle", otherParticipants.Length)
+                : Loc.Get("Chat_DirectSubtitle");
             var initials = displayName.Trim().Length == 0 ? "•" : displayName.Trim()[..1].ToUpperInvariant();
 
             conversations.Add(new RiotChatConversation(id, type,
@@ -208,12 +255,12 @@ public sealed class RiotClient : IDisposable
         string conversationId, string currentPlayerId, CancellationToken cancellationToken)
     {
         var lockfile = ReadLockfile();
-        if (lockfile is null) throw new InvalidOperationException("Riot Client açık değil.");
+        if (lockfile is null) throw new InvalidOperationException(Loc.Get("Riot_ErrClientClosed"));
 
         var endpoint = $"chat/v6/messages?cid={Uri.EscapeDataString(conversationId)}";
         using var response = await LocalGetAsync(lockfile.Value, endpoint, cancellationToken);
         if (!response.RootElement.TryGetProperty("messages", out var messages) || messages.ValueKind != JsonValueKind.Array)
-            throw new JsonException("Mesaj geçmişi beklenen biçimde değil.");
+            throw new JsonException(Loc.Get("Riot_ErrChatHistoryJson"));
 
         var result = new List<(int Index, RiotChatMessage Message)>();
         var index = 0;
@@ -224,10 +271,10 @@ public sealed class RiotClient : IDisposable
             var gameTag = ReadString(item, "game_tag") ?? "";
             var sender = !string.IsNullOrWhiteSpace(currentPlayerId) &&
                          string.Equals(playerId, currentPlayerId, StringComparison.OrdinalIgnoreCase)
-                ? "Sen"
+                ? Loc.Get("Chat_You")
                 : !string.IsNullOrWhiteSpace(gameName)
                     ? string.IsNullOrWhiteSpace(gameTag) ? gameName : $"{gameName}#{gameTag}"
-                    : ReadString(item, "name") ?? "Bilinmeyen oyuncu";
+                    : ReadString(item, "name") ?? Loc.Get("Chat_UnknownPlayer");
 
             result.Add((index++, new RiotChatMessage(
                 ReadString(item, "cid") ?? conversationId,
@@ -593,6 +640,346 @@ public sealed class RiotClient : IDisposable
         return ids;
     }
 
+    public async Task<OwnedCosmeticsSnapshot> GetOwnedCosmeticsAsync(RiotContext context, CancellationToken cancellationToken)
+    {
+        var levelItems = await FetchEntitlementItemsAsync(context, SkinLevelItemTypeId, cancellationToken);
+        var chromaItems = await FetchEntitlementItemsAsync(context, SkinChromaItemTypeId, cancellationToken);
+        var buddyItems = await FetchEntitlementItemsAsync(context, BuddyItemTypeId, cancellationToken);
+
+        var levelIds = new HashSet<string>(
+            levelItems.Select(item => item.ItemId),
+            StringComparer.OrdinalIgnoreCase);
+        var chromaIds = new HashSet<string>(
+            chromaItems.Select(item => item.ItemId),
+            StringComparer.OrdinalIgnoreCase);
+        var buddies = buddyItems
+            .Where(item => !string.IsNullOrWhiteSpace(item.InstanceId))
+            .Select(item => new OwnedBuddyInstance(item.ItemId, item.InstanceId!))
+            .ToList();
+
+        return new OwnedCosmeticsSnapshot(levelIds, chromaIds, buddies);
+    }
+
+    private async Task<List<(string ItemId, string? InstanceId)>> FetchEntitlementItemsAsync(
+        RiotContext context, string targetItemTypeId, CancellationToken cancellationToken)
+    {
+        var escapedPlayer = Uri.EscapeDataString(context.PlayerId);
+        var url = $"https://pd.{context.Route.Shard}.a.pvp.net/store/v1/entitlements/{escapedPlayer}/{targetItemTypeId}";
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        AddRemoteHeaders(request, context);
+        DebugConsole.WriteLine($"[HTTP] GET {url.Replace(escapedPlayer, "{puuid}", StringComparison.OrdinalIgnoreCase)}");
+        using var response = await _remote.SendAsync(request, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        DebugConsole.WriteLine($"[HTTP] {(int)response.StatusCode} {response.StatusCode}; entitlements body hidden");
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException($"Entitlements API HTTP {(int)response.StatusCode}", null, response.StatusCode);
+
+        using var json = JsonDocument.Parse(body);
+        var lists = new List<JsonElement>();
+        if (json.RootElement.TryGetProperty("Entitlements", out var direct) && direct.ValueKind == JsonValueKind.Array)
+        {
+            lists.Add(direct);
+        }
+        else if (json.RootElement.TryGetProperty("EntitlementsByTypes", out var groups) && groups.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var group in groups.EnumerateArray())
+            {
+                if (group.TryGetProperty("ItemTypeID", out var typeProp) &&
+                    string.Equals(typeProp.GetString(), targetItemTypeId, StringComparison.OrdinalIgnoreCase) &&
+                    group.TryGetProperty("Entitlements", out var nested) &&
+                    nested.ValueKind == JsonValueKind.Array)
+                {
+                    lists.Add(nested);
+                }
+            }
+        }
+
+        var items = new List<(string ItemId, string? InstanceId)>();
+        foreach (var list in lists)
+        {
+            foreach (var entry in list.EnumerateArray())
+            {
+                var itemId = ReadString(entry, "ItemID");
+                if (string.IsNullOrWhiteSpace(itemId)) continue;
+                items.Add((itemId, ReadString(entry, "InstanceID")));
+            }
+        }
+        return items;
+    }
+
+    public async Task<string?> GetLocalSessionLoopStateAsync(string playerId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var lockfile = ReadLockfile();
+            if (lockfile is null) return null;
+            using var presences = await LocalGetAsync(lockfile.Value, "chat/v4/presences", cancellationToken);
+            if (!presences.RootElement.TryGetProperty("presences", out var list) || list.ValueKind != JsonValueKind.Array)
+                return null;
+
+            foreach (var entry in list.EnumerateArray())
+            {
+                if (!entry.TryGetProperty("puuid", out var puuid) ||
+                    !string.Equals(puuid.GetString(), playerId, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (!entry.TryGetProperty("private", out var privateValue) ||
+                    privateValue.ValueKind != JsonValueKind.String ||
+                    string.IsNullOrWhiteSpace(privateValue.GetString()))
+                    return null;
+
+                using var privateData = JsonDocument.Parse(Convert.FromBase64String(privateValue.GetString()!));
+                return ReadString(privateData.RootElement, "sessionLoopState") ??
+                       ReadNestedString(privateData.RootElement, "sessionLoopState");
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch { }
+
+        return null;
+    }
+
+    public async Task<RiotPersonalizationSnapshot> GetPlayerPersonalizationAsync(
+        RiotContext context, CancellationToken cancellationToken)
+    {
+        var escapedPlayer = Uri.EscapeDataString(context.PlayerId);
+        var apiVersion = "v3";
+        var (statusCode, body) = await SendPersonalizationGetAsync(context, escapedPlayer, apiVersion, cancellationToken);
+        if (statusCode == HttpStatusCode.NotFound)
+        {
+            apiVersion = "v2";
+            (statusCode, body) = await SendPersonalizationGetAsync(context, escapedPlayer, apiVersion, cancellationToken);
+        }
+
+        if ((int)statusCode is < 200 or >= 300)
+            throw new HttpRequestException($"Personalization GET HTTP {(int)statusCode}", null, statusCode);
+
+        using var json = JsonDocument.Parse(body);
+        var root = json.RootElement;
+        var guns = new List<PersonalizationGunEntry>();
+        if (root.TryGetProperty("Guns", out var gunsArray) && gunsArray.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var gun in gunsArray.EnumerateArray())
+            {
+                var id = ReadString(gun, "ID");
+                if (string.IsNullOrWhiteSpace(id)) continue;
+                var attachmentsJson = gun.TryGetProperty("Attachments", out var att) && att.ValueKind == JsonValueKind.Array
+                    ? att.GetRawText()
+                    : "[]";
+                guns.Add(new PersonalizationGunEntry(
+                    id,
+                    ReadString(gun, "SkinID") ?? "",
+                    ReadString(gun, "SkinLevelID") ?? "",
+                    ReadString(gun, "ChromaID") ?? "",
+                    ReadString(gun, "CharmInstanceID"),
+                    ReadString(gun, "CharmID"),
+                    ReadString(gun, "CharmLevelID"),
+                    attachmentsJson,
+                    gun.GetRawText()));
+            }
+        }
+
+        var activeExpressionsJson = root.TryGetProperty("ActiveExpressions", out var activeExpr) &&
+                                    activeExpr.ValueKind is JsonValueKind.Array or JsonValueKind.Object
+            ? activeExpr.GetRawText()
+            : null;
+        var spraysJson = root.TryGetProperty("Sprays", out var sprays) &&
+                         sprays.ValueKind is JsonValueKind.Array or JsonValueKind.Object
+            ? sprays.GetRawText()
+            : null;
+        var identityJson = root.TryGetProperty("Identity", out var identity) && identity.ValueKind == JsonValueKind.Object
+            ? identity.GetRawText()
+            : null;
+        var incognito = ReadBool(root, "Incognito");
+
+        return new RiotPersonalizationSnapshot(
+            guns, activeExpressionsJson, spraysJson, identityJson, incognito, body, apiVersion);
+    }
+
+    private async Task<(HttpStatusCode StatusCode, string Body)> SendPersonalizationGetAsync(
+        RiotContext context, string escapedPlayer, string apiVersion, CancellationToken cancellationToken)
+    {
+        var url = $"https://pd.{context.Route.Shard}.a.pvp.net/personalization/{apiVersion}/players/{escapedPlayer}/playerloadout";
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        AddRemoteHeaders(request, context);
+        DebugConsole.WriteLine($"[HTTP] GET {url.Replace(escapedPlayer, "{puuid}", StringComparison.OrdinalIgnoreCase)}");
+        using var response = await _remote.SendAsync(request, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        DebugConsole.WriteLine($"[HTTP] {(int)response.StatusCode} {response.StatusCode}; personalization body hidden");
+        return (response.StatusCode, body);
+    }
+
+    public async Task SetPlayerPersonalizationAsync(
+        RiotContext context,
+        IReadOnlyDictionary<string, PersonalizationGunOverride> gunOverrides,
+        string? activeExpressionsRawJson,
+        string? spraysRawJson,
+        string? identityRawJson,
+        CancellationToken cancellationToken)
+    {
+        var current = await GetPlayerPersonalizationAsync(context, cancellationToken);
+
+        var claimedCharmInstances = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var ov in gunOverrides.Values)
+        {
+            if (ov.CharmMode == CharmOverrideMode.Set && !string.IsNullOrWhiteSpace(ov.CharmInstanceId))
+                claimedCharmInstances.Add(ov.CharmInstanceId);
+        }
+
+        var usedCharmInstances = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using var currentRootDoc = JsonDocument.Parse(current.RawRootJson);
+        using var buffer = new MemoryStream();
+        await using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            var wroteGuns = false;
+
+            foreach (var topProp in currentRootDoc.RootElement.EnumerateObject())
+            {
+                if (topProp.NameEquals("Subject") || topProp.NameEquals("Version"))
+                    continue;
+
+                if (topProp.NameEquals("Guns"))
+                {
+                    wroteGuns = true;
+                    WriteMergedGunsArray(writer, current.Guns, gunOverrides, claimedCharmInstances, usedCharmInstances);
+                }
+                else if (topProp.NameEquals("ActiveExpressions") && !string.IsNullOrWhiteSpace(activeExpressionsRawJson))
+                {
+                    writer.WritePropertyName("ActiveExpressions");
+                    using var exprDoc = JsonDocument.Parse(activeExpressionsRawJson);
+                    exprDoc.RootElement.WriteTo(writer);
+                }
+                else if (topProp.NameEquals("Sprays") && !string.IsNullOrWhiteSpace(spraysRawJson))
+                {
+                    writer.WritePropertyName("Sprays");
+                    using var spraysDoc = JsonDocument.Parse(spraysRawJson);
+                    spraysDoc.RootElement.WriteTo(writer);
+                }
+                else if (topProp.NameEquals("Identity") && !string.IsNullOrWhiteSpace(identityRawJson))
+                {
+                    writer.WritePropertyName("Identity");
+                    using var identityDoc = JsonDocument.Parse(identityRawJson);
+                    identityDoc.RootElement.WriteTo(writer);
+                }
+                else
+                {
+                    topProp.WriteTo(writer);
+                }
+            }
+
+            if (!wroteGuns)
+                WriteMergedGunsArray(writer, current.Guns, gunOverrides, claimedCharmInstances, usedCharmInstances);
+
+            writer.WriteEndObject();
+        }
+
+        var payloadJson = Encoding.UTF8.GetString(buffer.ToArray());
+        var escapedPlayer = Uri.EscapeDataString(context.PlayerId);
+        var url = $"https://pd.{context.Route.Shard}.a.pvp.net/personalization/{current.ApiVersion}/players/{escapedPlayer}/playerloadout";
+        using var request = new HttpRequestMessage(HttpMethod.Put, url)
+        {
+            Content = new StringContent(payloadJson, Encoding.UTF8, "application/json")
+        };
+        AddRemoteHeaders(request, context);
+        DebugConsole.WriteLine($"[HTTP] PUT {url.Replace(escapedPlayer, "{puuid}", StringComparison.OrdinalIgnoreCase)} ({gunOverrides.Count} gun overrides)");
+        using var response = await _remote.SendAsync(request, cancellationToken);
+        DebugConsole.WriteLine($"[HTTP] {(int)response.StatusCode} {response.StatusCode}; personalization PUT response hidden");
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException($"Personalization PUT HTTP {(int)response.StatusCode}", null, response.StatusCode);
+    }
+
+    private static void WriteMergedGunsArray(
+        Utf8JsonWriter writer,
+        IReadOnlyList<PersonalizationGunEntry> currentGuns,
+        IReadOnlyDictionary<string, PersonalizationGunOverride> gunOverrides,
+        HashSet<string> claimedCharmInstances,
+        HashSet<string> usedCharmInstances)
+    {
+        writer.WritePropertyName("Guns");
+        writer.WriteStartArray();
+
+        foreach (var gun in currentGuns)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("ID", gun.WeaponId);
+
+            if (gunOverrides.TryGetValue(gun.WeaponId, out var ov))
+            {
+                writer.WriteString("SkinID", ov.SkinId);
+                writer.WriteString("SkinLevelID", ov.SkinLevelId);
+                writer.WriteString("ChromaID", ov.ChromaId);
+
+                if (ov.CharmMode == CharmOverrideMode.Set &&
+                    !string.IsNullOrWhiteSpace(ov.CharmInstanceId) &&
+                    !string.IsNullOrWhiteSpace(ov.CharmId) &&
+                    !string.IsNullOrWhiteSpace(ov.CharmLevelId) &&
+                    usedCharmInstances.Add(ov.CharmInstanceId))
+                {
+                    writer.WriteString("CharmInstanceID", ov.CharmInstanceId);
+                    writer.WriteString("CharmID", ov.CharmId);
+                    writer.WriteString("CharmLevelID", ov.CharmLevelId);
+                }
+                else if (ov.CharmMode == CharmOverrideMode.KeepExisting &&
+                         !string.IsNullOrWhiteSpace(gun.CharmInstanceId) &&
+                         !string.IsNullOrWhiteSpace(gun.CharmId) &&
+                         !string.IsNullOrWhiteSpace(gun.CharmLevelId) &&
+                         !claimedCharmInstances.Contains(gun.CharmInstanceId) &&
+                         usedCharmInstances.Add(gun.CharmInstanceId))
+                {
+                    writer.WriteString("CharmInstanceID", gun.CharmInstanceId);
+                    writer.WriteString("CharmID", gun.CharmId);
+                    writer.WriteString("CharmLevelID", gun.CharmLevelId);
+                }
+            }
+            else
+            {
+                writer.WriteString("SkinID", gun.SkinId);
+                writer.WriteString("SkinLevelID", gun.SkinLevelId);
+                writer.WriteString("ChromaID", gun.ChromaId);
+
+                if (!string.IsNullOrWhiteSpace(gun.CharmInstanceId) &&
+                    !string.IsNullOrWhiteSpace(gun.CharmId) &&
+                    !string.IsNullOrWhiteSpace(gun.CharmLevelId) &&
+                    !claimedCharmInstances.Contains(gun.CharmInstanceId) &&
+                    usedCharmInstances.Add(gun.CharmInstanceId))
+                {
+                    writer.WriteString("CharmInstanceID", gun.CharmInstanceId);
+                    writer.WriteString("CharmID", gun.CharmId);
+                    writer.WriteString("CharmLevelID", gun.CharmLevelId);
+                }
+            }
+
+            writer.WritePropertyName("Attachments");
+            using (var attDoc = JsonDocument.Parse(gun.AttachmentsRawJson))
+                attDoc.RootElement.WriteTo(writer);
+
+            if (!string.IsNullOrWhiteSpace(gun.RawGunJson))
+            {
+                using var gunDoc = JsonDocument.Parse(gun.RawGunJson);
+                if (gunDoc.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var extraProp in gunDoc.RootElement.EnumerateObject())
+                    {
+                        if (extraProp.NameEquals("ID") ||
+                            extraProp.NameEquals("SkinID") ||
+                            extraProp.NameEquals("SkinLevelID") ||
+                            extraProp.NameEquals("ChromaID") ||
+                            extraProp.NameEquals("CharmInstanceID") ||
+                            extraProp.NameEquals("CharmID") ||
+                            extraProp.NameEquals("CharmLevelID") ||
+                            extraProp.NameEquals("Attachments"))
+                            continue;
+                        extraProp.WriteTo(writer);
+                    }
+                }
+            }
+
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+    }
+
     public async Task<PregameState?> GetPregameStateAsync(RiotContext context, string matchId, CancellationToken cancellationToken)
     {
         using var result = await RemoteAsync(context, HttpMethod.Get,
@@ -606,9 +993,12 @@ public sealed class RiotClient : IDisposable
         foreach (var player in players)
         {
             if (player.GetProperty("Subject").GetString() == context.PlayerId)
-                return new PregameState(phase, player.GetProperty("CharacterSelectionState").GetString());
+                return new PregameState(
+                    phase,
+                    player.GetProperty("CharacterSelectionState").GetString(),
+                    ReadString(player, "CharacterID"));
         }
-        throw new InvalidOperationException("Maç verisinde oyuncu bulunamadı.");
+        throw new InvalidOperationException(Loc.Get("Riot_ErrPlayerNotInMatch"));
     }
 
     public async Task<bool> LockAgentAsync(RiotContext context, string matchId, string agentId, CancellationToken cancellationToken)
@@ -681,7 +1071,7 @@ public sealed class RiotClient : IDisposable
         using var reader = new StreamReader(stream);
         var parts = reader.ReadToEnd().Trim().Split(':');
         if (parts.Length < 5 || !int.TryParse(parts[2], out var port) || port is < 1 or > 65535 || parts[3].Length == 0)
-            throw new InvalidOperationException("Riot lockfile biçimi geçersiz.");
+            throw new InvalidOperationException(Loc.Get("Riot_ErrLockfile"));
         return (port, parts[3]);
     }
 
