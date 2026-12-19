@@ -370,9 +370,9 @@ public sealed class RiotClient : IDisposable
             return null;
         }
         var queueId = ReadString(details, "queueId") ?? ReadNestedString(details, "queueId");
-        DebugConsole.WriteLine($"[DISCORD STATE] Detected phase {state}; queue={(string.IsNullOrWhiteSpace(queueId) ? "empty" : "present")}.");
-        var allyScore = ReadInt(details, "partyOwnerMatchScoreAllyTeam");
-        var enemyScore = ReadInt(details, "partyOwnerMatchScoreEnemyTeam");
+        var allyScore = ReadScore(details, "partyOwnerMatchScoreAllyTeam", "matchScoreAllyTeam", "scoreAllyTeam");
+        var enemyScore = ReadScore(details, "partyOwnerMatchScoreEnemyTeam", "matchScoreEnemyTeam", "scoreEnemyTeam");
+        DebugConsole.WriteLine($"[DISCORD STATE] Detected phase {state}; queue={(string.IsNullOrWhiteSpace(queueId) ? "empty" : "present")}; score={(allyScore is >= 0 && enemyScore is >= 0 ? $"{allyScore}-{enemyScore}" : "none")}.");
         string? mapId = null;
         string? agentId = null;
 
@@ -584,8 +584,54 @@ public sealed class RiotClient : IDisposable
     private static int? ReadInt(JsonElement element, string property)
     {
         if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(property, out var value)) return null;
+        return TryParseInt(value);
+    }
+
+    private static int? ReadScore(JsonElement element, params string[] propertyNames)
+    {
+        foreach (var property in propertyNames)
+        {
+            var value = ReadInt(element, property) ?? ReadNestedInt(element, property);
+            if (value is not null) return value;
+        }
+        return null;
+    }
+
+    private static int? ReadNestedInt(JsonElement element, string property)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var child in element.EnumerateObject())
+            {
+                if (string.Equals(child.Name, property, StringComparison.OrdinalIgnoreCase))
+                {
+                    var parsed = TryParseInt(child.Value);
+                    if (parsed is not null) return parsed;
+                }
+
+                var nested = ReadNestedInt(child.Value, property);
+                if (nested is not null) return nested;
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var child in element.EnumerateArray())
+            {
+                var nested = ReadNestedInt(child, property);
+                if (nested is not null) return nested;
+            }
+        }
+
+        return null;
+    }
+
+    private static int? TryParseInt(JsonElement value)
+    {
         if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)) return number;
-        return value.ValueKind == JsonValueKind.String && int.TryParse(value.GetString(), out number) ? number : null;
+        return value.ValueKind == JsonValueKind.String &&
+               int.TryParse(value.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out number)
+            ? number
+            : null;
     }
 
     public async Task<HashSet<string>> GetOwnedAgentIdsAsync(RiotContext context, CancellationToken cancellationToken)

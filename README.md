@@ -30,11 +30,11 @@ dotnet run --project ValoTools.csproj
 
 Select an agent and click **START MONITORING** (**İZLEMEYİ BAŞLAT**). You can switch the UI language between `TR`, `EN`, `DE`, and `RU` at any time from the sidebar. There is no manual region selector. The app checks the VALORANT session's GLZ address first, Riot Client region data next, and the current ShooterGame log last. If it cannot determine the region reliably, it displays an error instead of silently choosing a default.
 
-Running `./installer/build.ps1` creates a small framework-dependent app in `dist\ValoTools-1.2.8` and the installer beside it. The portable app requires the .NET 10 Desktop Runtime; the installer includes that runtime. On first launch, ValoTools reads existing settings from an older ValoInsta installation.
+Running `./installer/build.ps1` creates a small framework-dependent app in `dist\ValoTools-1.2.9` and the installer beside it. The portable app requires the .NET 10 Desktop Runtime; the installer includes that runtime. On first launch, ValoTools reads existing settings from an older ValoInsta installation.
 
 ## Windows installer
 
-`dist\ValoTools-Setup-1.2.8.exe` installs ValoTools on x64 Windows 10/11. It includes the .NET 10 Desktop Runtime, installs for the current user without administrator privileges, adds a Start menu shortcut, offers an optional desktop shortcut, and can be removed through Windows Apps settings. It also upgrades an older ValoInsta installation using the same app ID.
+`dist\ValoTools-Setup-1.2.9.exe` installs ValoTools on x64 Windows 10/11. It includes the .NET 10 Desktop Runtime, installs for the current user without administrator privileges, adds a Start menu shortcut, offers an optional desktop shortcut, and can be removed through Windows Apps settings. It also upgrades an older ValoInsta installation using the same app ID.
 
 The installed app checks [GitHub Releases](https://github.com/Aronshire/ValoTools/releases/latest) for updates at startup and every 30 minutes while running. The sidebar shows the current version and a **GÜNCELLEMEYİ KONTROL ET** (Check for updates) button. When a new version is available, the app downloads `ValoTools-Setup-<version>.exe` in the background, verifies it against the SHA-256 digest published by GitHub, and shows a **GÜNCELLEMEYİ KUR** (Install update) button. Installation starts when you click that button. Builds run from source do not check automatically, but you can use the manual button.
 

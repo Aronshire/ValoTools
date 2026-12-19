@@ -15,6 +15,38 @@ internal sealed class DiscordPresenceService(RiotClient riot, Func<IReadOnlyColl
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(12) };
     private static readonly Dictionary<string, Dictionary<string, ValorantMapInfo>> MapsByLocale = new(StringComparer.OrdinalIgnoreCase);
 
+    // Discord Developer Portal Rich Presence Art Asset keys (1024x1024 square PNGs) indexed by Riot mapUrl.
+    private static readonly Dictionary<string, string> DiscordMapAssetKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["/Game/Maps/Ascent/Ascent"] = "map_ascent",
+        ["/Game/Maps/Bonsai/Bonsai"] = "map_split",
+        ["/Game/Maps/Canyon/Canyon"] = "map_fracture",
+        ["/Game/Maps/Duality/Duality"] = "map_bind",
+        ["/Game/Maps/Foxtrot/Foxtrot"] = "map_breeze",
+        ["/Game/Maps/Infinity/Infinity"] = "map_abyss",
+        ["/Game/Maps/Jam/Jam"] = "map_lotus",
+        ["/Game/Maps/Juliett/Juliett"] = "map_sunset",
+        ["/Game/Maps/Pitt/Pitt"] = "map_pearl",
+        ["/Game/Maps/Plummet/Plummet"] = "map_summit",
+        ["/Game/Maps/Port/Port"] = "map_icebox",
+        ["/Game/Maps/Rook/Rook"] = "map_corrode",
+        ["/Game/Maps/Triad/Triad"] = "map_haven",
+        ["/Game/Maps/HURM/HURM_Alley/HURM_Alley"] = "map_district",
+        ["/Game/Maps/HURM/HURM_Bowl/HURM_Bowl"] = "map_kasbah",
+        ["/Game/Maps/HURM/HURM_Helix/HURM_Helix"] = "map_drift",
+        ["/Game/Maps/HURM/HURM_HighTide/HURM_HighTide"] = "map_glitch",
+        ["/Game/Maps/HURM/HURM_Yard/HURM_Yard"] = "map_piazza",
+        ["/Game/Maps/AbilityDraft/AbilityDraft"] = "map_gauntlet",
+        ["/Game/Maps/Duel/Duel_1/Skirmish_A"] = "map_skirmish_a",
+        ["/Game/Maps/Duel/Duel_2/Skirmish_B"] = "map_skirmish_b",
+        ["/Game/Maps/Duel/Duel_3/Skirmish_C"] = "map_skirmish_c",
+        ["/Game/Maps/Duel/Duel_Platform/Skirmish_D"] = "map_skirmish_d",
+        ["/Game/Maps/Duel/Duel_Heady/Skirmish_E"] = "map_skirmish_e",
+        ["/Game/Maps/NPEV2/NPEV2"] = "map_basic_training",
+        ["/Game/Maps/Poveglia/Range"] = "map_the_range",
+        ["/Game/Maps/PovegliaV2/RangeV2"] = "map_the_range"
+    };
+
     public event Action<DiscordPresenceUpdate>? StatusChanged;
 
     public async Task RunAsync(CancellationToken cancellationToken)
@@ -155,7 +187,7 @@ internal sealed class DiscordPresenceService(RiotClient riot, Func<IReadOnlyColl
             "STARTING_GAME" => Loc.Get("Discord_PhaseStarting"),
             "MENUS" => string.IsNullOrWhiteSpace(mode) ? lobbyText : $"{lobbyText} • {mode}",
             "PREGAME" => Loc.Get("Discord_PhaseAgentSelect"),
-            "INGAME" when game.AllyScore is not null && game.EnemyScore is not null =>
+            "INGAME" when game.AllyScore is >= 0 && game.EnemyScore is >= 0 =>
                 $"{inGameText} • {game.AllyScore} - {game.EnemyScore}",
             "INGAME" => inGameText,
             _ => Loc.Get("Discord_PhasePlaying")
@@ -256,9 +288,12 @@ internal sealed class DiscordPresenceService(RiotClient riot, Func<IReadOnlyColl
         {
             var name = ReadString(item, "displayName");
             if (string.IsNullOrWhiteSpace(name)) continue;
-            var map = new ValorantMapInfo(name, ReadString(item, "splash") ?? ReadString(item, "displayIcon"));
             var url = ReadString(item, "mapUrl");
             var uuid = ReadString(item, "uuid");
+            var imageKey = !string.IsNullOrWhiteSpace(url) && DiscordMapAssetKeys.TryGetValue(url, out var assetKey)
+                ? assetKey
+                : ReadString(item, "listViewIconTall") ?? ReadString(item, "splash") ?? ReadString(item, "displayIcon");
+            var map = new ValorantMapInfo(name, imageKey);
             if (!string.IsNullOrWhiteSpace(url)) maps[url] = map;
             if (!string.IsNullOrWhiteSpace(uuid)) maps[uuid] = map;
         }
